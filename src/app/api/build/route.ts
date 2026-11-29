@@ -107,7 +107,9 @@ export async function POST(req: Request) {
     if (dbError) throw new Error(`Could not save your resume history: ${dbError.message}`);
     savedRowId = row.id;
     await commitResumeGeneration(paymentId, user.id); generationReserved = false;
-    return new Response(buffer, { headers: {
+    const responseBody = new Uint8Array(buffer.length);
+    responseBody.set(buffer);
+    return new Response(responseBody.buffer, { headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       "Content-Disposition": `attachment; filename="${filename}"`,
       "X-Resume-Filename": encodeURIComponent(filename), "X-Resume-Id": row.id,
