@@ -15,7 +15,7 @@ export default function Home(){
  const [user,setUser]=useState<any>(null),[email,setEmail]=useState(""),[password,setPassword]=useState("");
  const [paid,setPaid]=useState(false),[billing,setBilling]=useState<any>(null),[history,setHistory]=useState<any[]>([]);
  const [resume,setResume]=useState<File|null>(null),[jdFile,setJdFile]=useState<File|null>(null),[jdText,setJdText]=useState("");
- const [analysis,setAnalysis]=useState<Analysis|null>(null),[resumeText,setResumeText]=useState(""),[extractedJd,setExtractedJd]=useState("");
+ const [approvalToken,setApprovalToken]=useState(""),[analysis,setAnalysis]=useState<Analysis|null>(null),[resumeText,setResumeText]=useState(""),[extractedJd,setExtractedJd]=useState("");
  const [answers,setAnswers]=useState<string[]>([]),[status,setStatus]=useState(""),[busy,setBusy]=useState(false),[moment,setMoment]=useState(0);
  const [preferences,setPreferences]=useState({tone:"Professional",length:"One page",relocation:"",notes:""});
  const [chat,setChat]=useState<string[]>(["Welcome. Upload your base resume and paste a job description. I will analyse both, ask only essential questions, and show you a plan before anything is generated."]);
@@ -62,7 +62,7 @@ export default function Home(){
   const fd=new FormData();fd.append("resume",resume);fd.append("jdText",jdText);if(jdFile)fd.append("jdFile",jdFile);
   const r=await fetch("/api/analyze",{method:"POST",body:fd}),data=await r.json();setBusy(false);
   if(!r.ok)return setStatus(data.error||"Analysis failed.");
-  setAnalysis(data.analysis);setResumeText(data.resumeText);setExtractedJd(data.jdText);setAnswers((data.analysis.questions||[]).map(()=>""));
+  setApprovalToken(data.approvalToken||"");setAnalysis(data.analysis);setResumeText(data.resumeText);setExtractedJd(data.jdText);setAnswers((data.analysis.questions||[]).map(()=>""));
   setChat(c=>[...c,"I have analysed the resume and job description. Here are the gaps and the tailoring plan. Review everything before BUILD."]);
   await refresh();setStatus("Analysis complete. Review your tailoring plan and answers before building your resume.");
  }
@@ -71,7 +71,7 @@ export default function Home(){
   if(analysis.conflicts?.length)return setStatus("Resolve conflicting resume details before building.");
   if(!window.confirm("Approve this plan and BUILD your tailored Word resume? This will create a new tailored resume."))return;
   setBusy(true);setStatus("Building your approved resume...");
-  const r=await fetch("/api/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({approved:true,approvalId:crypto.randomUUID(),analysis,answers:answers.map((answer,i)=>({question:analysis.questions?.[i],answer})),resumeText,jdText:extractedJd,preferences})});
+  const r=await fetch("/api/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({approved:true,approvalId:crypto.randomUUID(),approvalToken,analysis,answers:answers.map((answer,i)=>({question:analysis.questions?.[i],answer})),resumeText,jdText:extractedJd,preferences})});
   setBusy(false);if(!r.ok){const d=await r.json();setStatus(d.error||"Build failed.");await refresh();return;}
   const blob=await r.blob(),url=URL.createObjectURL(blob),filename=decodeURIComponent(r.headers.get("X-Resume-Filename")||"Tailored_Resume.docx");
   const a=document.createElement("a");a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);setChat(c=>[...c,`Your tailored Word resume is ready: ${filename}. It is saved in your history for unlimited downloads.`]);

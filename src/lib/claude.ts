@@ -5,7 +5,7 @@ export type ModelUsage = {
   cacheWrite5mTokens: number;
   cacheWrite1hTokens: number;
 };
-export type ModelResult = { text: string } & ModelUsage;
+export type ModelResult = { text: string; truncated: boolean } & ModelUsage;
 
 export async function askModel(system: string, prompt: string, maxTokens = 1600): Promise<ModelResult> {
   const key = process.env.ANTHROPIC_API_KEY;
@@ -24,10 +24,10 @@ export async function askModel(system: string, prompt: string, maxTokens = 1600)
   });
   const data = await response.json();
   if (!response.ok) throw new Error("The resume service is temporarily unavailable. Please try again.");
-  if (data.stop_reason === "max_tokens") throw new Error("The resume response was too long. Shorten the job description and try again.");
   const usage = data.usage || {};
   const cacheCreation = usage.cache_creation || {};
   return {
+    truncated: data.stop_reason === "max_tokens",
     text: (data.content || []).filter((x: any) => x.type === "text").map((x: any) => x.text).join("\n"),
     inputTokens: Number(usage.input_tokens || 0),
     outputTokens: Number(usage.output_tokens || 0),

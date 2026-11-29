@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { askModel, parseJson } from "@/lib/claude";
 import { extractText } from "@/lib/extract";
+import { signApproval } from "@/lib/approval";
 import { getActivePayment, reserveApiBudget, settleApiBudget, releaseApiBudget, calculateApiCostPaise, estimateReserve } from "@/lib/billing";
 export const runtime = "nodejs";
 
@@ -27,9 +28,10 @@ export async function POST(req: Request) {
     const cost = calculateApiCostPaise(result);
     const billableInput = result.inputTokens + result.cacheReadTokens + result.cacheWrite5mTokens + result.cacheWrite1hTokens;
     await settleApiBudget(paymentId, user.id, reserved, cost, "analysis", billableInput, result.outputTokens); reserved = 0;
+    if (result.truncated) throw new Error("The analysis was too long. Shorten the job description and try again.");
     const analysis = parseJson<any>(result.text);
     if (!analysis || !Array.isArray(analysis.questions) || !Array.isArray(analysis.conflicts)) throw new Error("The analysis could not be read. Please try again.");
-    return NextResponse.json({ analysis, resumeText, jdText: jobText });
+    return NextResponse.json({ analysis, resumeText, jdText: jobText, approvalToken: signApproval(user.id, analysis, resumeText, jobText) });
   } catch (e: any) {
     if (reserved && paymentId && userId) await releaseApiBudget(paymentId, userId, reserved).catch(() => {});
     return NextResponse.json({ error: e.message || "Analysis failed." }, { status: 500 });

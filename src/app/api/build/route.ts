@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { Document, Packer, Paragraph, TextRun } from "docx";
+import { verifyApproval } from "@/lib/approval";
 import { askModel, parseJson } from "@/lib/claude";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -78,18 +79,22 @@ export async function POST(req: Request) {
     if (typeof body.resumeText !== "string" || typeof body.jdText !== "string" || !body.analysis || !Array.isArray(body.answers)) {
       return NextResponse.json({ error: "Missing approved analysis or answers." }, { status: 400 });
     }
+    if (!verifyApproval(body.approvalToken, user.id, body.analysis, body.resumeText, body.jdText)) {
+      return NextResponse.json({ error: "Please run the analysis again before building." }, { status: 400 });
+    }
     if (body.resumeText.length > 8000 || body.jdText.length > 6000) return NextResponse.json({ error: "Resume or job description exceeds the supported length." }, { status: 413 });
     if (Array.isArray(body.analysis.conflicts) && body.analysis.conflicts.length) return NextResponse.json({ error: "Resolve conflicting details before building." }, { status: 400 });
 
     await reserveResumeGeneration(paymentId, user.id); generationReserved = true;
     const prompt = `APPROVED ANALYSIS:\n${JSON.stringify(body.analysis).slice(0, 2500)}\n\nUSER PREFERENCES:\n${JSON.stringify(body.preferences || {}).slice(0, 800)}\n\nUSER ANSWERS:\n${JSON.stringify(body.answers).slice(0, 1500)}\n\nBASE RESUME:\n${body.resumeText}\n\nJOB DESCRIPTION:\n${body.jdText}\n\nCreate the tailored resume now. Return only the compact JSON object. Do not include markdown fences.`;
-    apiReserved = estimateReserve(system + prompt, 1500);
+    apiReserved = estimateReserve(system + prompt, 3000);
     await reserveApiBudget(paymentId, user.id, apiReserved);
-    const result = await askModel(system, prompt, 1500);
+    const result = await askModel(system, prompt, 3000);
     const actualCost = calculateApiCostPaise(result);
     const billableInput = result.inputTokens + result.cacheReadTokens + result.cacheWrite5mTokens + result.cacheWrite1hTokens;
     await settleApiBudget(paymentId, user.id, apiReserved, actualCost, "build", billableInput, result.outputTokens);
     apiReserved = 0;
+    if (result.truncated) throw new Error("The resume response was too long. Shorten the job description and try again.");
 
     const cv = parseJson<any>(result.text);
     if (!cv || typeof cv.name !== "string" || !Array.isArray(cv.sections) || !Array.isArray(cv.summary)) throw new Error("The resume could not be formatted. Please try again with a shorter job description.");
